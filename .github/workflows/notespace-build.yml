@@ -1,0 +1,67 @@
+name: Notespace Android Build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build Notespace v1.0.0
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Android project from uploaded ZIP
+        shell: bash
+        run: |
+          mkdir -p .build/Notespace
+          unzip -q "prompt-follower-dec-27-2026-6-12-29-pm (1).zip" -d .build/Notespace
+          test -f .build/Notespace/gradlew
+          test -f .build/Notespace/app/build.gradle.kts
+          chmod +x .build/Notespace/gradlew
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 37
+        run: sdkmanager "platforms;android-37"
+
+      - name: Run unit and Robolectric tests
+        working-directory: .build/Notespace
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Run Android lint
+        working-directory: .build/Notespace
+        run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Assemble debug APK
+        working-directory: .build/Notespace
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notespace-v1.0.0-debug
+          path: .build/Notespace/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Notespace-QA-reports
+          path: |
+            .build/Notespace/app/build/reports/tests/testDebugUnitTest/
+            .build/Notespace/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
